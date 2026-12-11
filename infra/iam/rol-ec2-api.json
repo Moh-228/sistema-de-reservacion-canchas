@@ -1,0 +1,53 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LeerSoloSecretosDeCanchaYa",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:canchaya/db-*",
+        "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:canchaya/jwt-*"
+      ]
+    },
+    {
+      "Sid": "DescifrarSecretosConLaLlaveDelProyecto",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:us-east-1:ACCOUNT_ID:key/KMS_KEY_ID",
+      "Condition": {
+        "StringEquals": { "kms:ViaService": "secretsmanager.us-east-1.amazonaws.com" }
+      }
+    },
+    {
+      "Sid": "PublicarNotificaciones",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:us-east-1:ACCOUNT_ID:canchaya-notificaciones"
+    },
+    {
+      "Sid": "LeerParametrosDeConfiguracion",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:GetParametersByPath"],
+      "Resource": "arn:aws:ssm:us-east-1:ACCOUNT_ID:parameter/canchaya/*"
+    },
+    {
+      "Sid": "DescargarImagenDeLaAPI",
+      "Effect": "Allow",
+      "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"],
+      "Resource": "arn:aws:ecr:us-east-1:ACCOUNT_ID:repository/canchaya-api"
+    },
+    {
+      "Sid": "TokenDeECR",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "EnviarLogsYMetricas",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
+      "Resource": "arn:aws:logs:us-east-1:ACCOUNT_ID:log-group:/canchaya/api:*"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+# Entorno local que reproduce la arquitectura de AWS a escala pequeña:
+#   nginx (≈ CloudFront + ALB)  →  3 réplicas de la API  →  PostgreSQL
+# Levantar:   docker compose up --build
+# Escalar:    docker compose up --build --scale api=5
+# Abrir:      http://localhost:8080   ·   Docs API: http://localhost:8080/api/docs
+name: canchaya
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: canchaya
+      POSTGRES_USER: canchaya
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-canchaya_local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U canchaya -d canchaya"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [datos]          # la BD solo es visible desde la red de datos
+
+  api:
+    build: ./api
+    deploy:
+      replicas: 3
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://canchaya:${DB_PASSWORD:-canchaya_local}@db:5432/canchaya
+      # DATABASE_READ_URL: postgres://...@replica:5432/canchaya   # réplica de lectura (F3)
+      JWT_SECRET: ${JWT_SECRET:-cambia-este-secreto-local-largo-y-aleatorio}
+      SEED_DEMO: "true"
+      CORS_ORIGINS: http://localhost:8080
+      RATE_LIMIT_PER_MIN: "6000"
+      EMIT_METRICS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true            # sistema de archivos de solo lectura (hardening)
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [app, datos]
+
+  lb:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on: [api]
+    networks: [app]
+
+networks:
+  app:
+  datos:
+    internal: true             # sin salida a Internet (segmentación de red)
+
+volumes:
+  pgdata:

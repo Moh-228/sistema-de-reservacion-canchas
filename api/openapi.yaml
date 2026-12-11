@@ -1,0 +1,360 @@
+openapi: 3.0.3
+info:
+  title: CanchaYa API
+  version: 1.0.0
+  description: |
+    API REST del sistema de reservas de canchas **CanchaYa** (Proyecto Integrador · Sistemas Distribuidos).
+
+    * Autenticación con **JWT** (`Authorization: Bearer <token>`), obtenido en `/api/auth/login`.
+    * Roles: `cliente`, `recepcionista`, `admin`.
+    * Garantía de **cero dobles reservas**: restricción `UNIQUE (cancha_id, fecha, hora_inicio)` + transacción.
+      Si dos réplicas intentan reservar el mismo bloque, una recibe `201` y la otra `409`.
+    * Cada respuesta incluye la cabecera `X-Instance-Id` con la réplica que la atendió (evidencia de balanceo).
+servers:
+  - url: /
+    description: Mismo origen (ALB / CloudFront / local)
+tags:
+  - name: Sistema
+  - name: Autenticación
+  - name: Canchas
+  - name: Disponibilidad
+  - name: Reservas
+  - name: Recepción
+  - name: Administración
+
+paths:
+  /health:
+    get:
+      tags: [Sistema]
+      summary: Liveness (el proceso está vivo)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, example: ok } } } } } }
+  /ready:
+    get:
+      tags: [Sistema]
+      summary: Readiness (health check del ALB; verifica la BD)
+      responses:
+        '200': { description: Lista para recibir tráfico }
+        '503': { description: BD no disponible o instancia apagándose }
+  /api/info:
+    get:
+      tags: [Sistema]
+      summary: Datos de la instancia que atiende (id, zona de disponibilidad)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servicio: { type: string }
+                  version: { type: string }
+                  instancia: { type: string, example: i-0abc123 }
+                  zona: { type: string, example: us-east-1a }
+                  replica_lectura: { type: boolean }
+                  uptime_s: { type: integer }
+
+  /api/auth/registro:
+    post:
+      tags: [Autenticación]
+      summary: Registrar un jugador (rol cliente)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, email, password]
+              properties:
+                nombre: { type: string, example: Ana López }
+                email: { type: string, format: email, example: ana@correo.com }
+                password: { type: string, minLength: 8, example: Secreta123 }
+      responses:
+        '201': { $ref: '#/components/responses/Sesion' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { description: Correo ya registrado, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: jugador@canchaya.mx }
+                password: { type: string, example: Jugador123! }
+      responses:
+        '200': { $ref: '#/components/responses/Sesion' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { description: Demasiados intentos }
+  /api/auth/yo:
+    get:
+      tags: [Autenticación]
+      summary: Usuario de la sesión actual
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Usuario' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/canchas:
+    get:
+      tags: [Canchas]
+      summary: Catálogo de canchas activas
+      parameters:
+        - { name: todas, in: query, schema: { type: boolean }, description: Incluir inactivas }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Cancha' } } } } }
+    post:
+      tags: [Canchas]
+      summary: Dar de alta una cancha (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CanchaInput' } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Cancha' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/canchas/{id}:
+    patch:
+      tags: [Canchas]
+      summary: Modificar cancha u horario, activar/desactivar (admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CanchaInput' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Cancha' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/disponibilidad:
+    get:
+      tags: [Disponibilidad]
+      summary: Bloques de 1 h por cancha para una fecha (se lee de la réplica)
+      description: Si se envía token, los bloques del usuario vienen marcados con `propia=true`.
+      parameters:
+        - { name: fecha, in: query, schema: { type: string, format: date, example: '2026-12-12' } }
+        - { name: tipo, in: query, schema: { type: string, enum: [futbol7, basquetbol] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fecha: { type: string, format: date }
+                  canchas:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Cancha'
+                        - type: object
+                          properties:
+                            bloques:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  hora: { type: integer, example: 18 }
+                                  estado: { type: string, enum: [libre, ocupada, bloqueada, pasada] }
+                                  motivo: { type: string }
+                                  propia: { type: boolean }
+                                  reserva_id: { type: integer }
+
+  /api/reservas:
+    post:
+      tags: [Reservas]
+      summary: Crear una reserva de 1 hora
+      description: |
+        Inserta dentro de una transacción. Si el bloque ya está tomado (incluso por una petición
+        concurrente atendida por otra réplica) responde **409**. Recepción puede enviar
+        `nombre_cliente` para registrar una reserva presencial.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cancha_id, fecha, hora_inicio]
+              properties:
+                cancha_id: { type: integer, example: 1 }
+                fecha: { type: string, format: date, example: '2026-12-12' }
+                hora_inicio: { type: integer, minimum: 0, maximum: 23, example: 18 }
+                nombre_cliente: { type: string, description: Solo recepción/admin (reserva presencial) }
+      responses:
+        '201': { description: Reserva creada, content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Bloque ya reservado o bloqueado, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Horario pasado o fuera del horario de la cancha, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/reservas/mias:
+    get:
+      tags: [Reservas]
+      summary: Reservas del usuario actual
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Reserva' } } } } }
+  /api/reservas/{id}:
+    delete:
+      tags: [Reservas]
+      summary: Cancelar una reserva (libera el bloque, conserva historial)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Cancelada, content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/reservas/{id}/asistencia:
+    patch:
+      tags: [Recepción]
+      summary: Marcar asistencia (recepcionista/admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [asistio], properties: { asistio: { type: boolean } } } } }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/agenda:
+    get:
+      tags: [Recepción]
+      summary: Agenda del día con nombres de clientes (recepcionista/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: fecha, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /api/bloqueos:
+    get:
+      tags: [Administración]
+      summary: Listar bloqueos (mantenimiento, torneos)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Bloqueo' } } } } }
+    post:
+      tags: [Administración]
+      summary: Crear bloqueo (admin). Falla con 409 si hay reservas confirmadas en el rango.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cancha_id, fecha, hora_inicio, hora_fin, motivo]
+              properties:
+                cancha_id: { type: integer, example: 2 }
+                fecha: { type: string, format: date, example: '2026-12-20' }
+                hora_inicio: { type: integer, example: 7 }
+                hora_fin: { type: integer, example: 12 }
+                motivo: { type: string, example: Mantenimiento del pasto }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/Bloqueo' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/bloqueos/{id}:
+    delete:
+      tags: [Administración]
+      summary: Eliminar bloqueo (admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Eliminado }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/reportes/ocupacion:
+    get:
+      tags: [Administración]
+      summary: Reporte de ocupación por cancha, hora y día (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Sesion:
+      description: Sesión iniciada
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: { type: string }
+              usuario: { $ref: '#/components/schemas/Usuario' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string, example: Ese horario acaba de ser reservado por alguien más }
+        detalles: { type: array, items: { type: object, properties: { campo: { type: string }, mensaje: { type: string } } } }
+    Usuario:
+      type: object
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        email: { type: string }
+        rol: { type: string, enum: [cliente, recepcionista, admin] }
+    CanchaInput:
+      type: object
+      properties:
+        nombre: { type: string, example: Fútbol 7 · Cancha 5 }
+        tipo: { type: string, enum: [futbol7, basquetbol] }
+        descripcion: { type: string }
+        precio_hora: { type: number, example: 650 }
+        hora_apertura: { type: integer, example: 7 }
+        hora_cierre: { type: integer, example: 23 }
+        activa: { type: boolean }
+    Cancha:
+      allOf:
+        - type: object
+          properties:
+            id: { type: integer }
+        - $ref: '#/components/schemas/CanchaInput'
+    Reserva:
+      type: object
+      properties:
+        id: { type: integer }
+        cancha_id: { type: integer }
+        cancha: { type: string }
+        nombre_cliente: { type: string }
+        fecha: { type: string, format: date }
+        hora_inicio: { type: integer }
+        estado: { type: string, enum: [confirmada, cancelada, asistio, no_asistio] }
+        origen: { type: string, enum: [web, recepcion] }
+        precio_hora: { type: number }
+    Bloqueo:
+      type: object
+      properties:
+        id: { type: integer }
+        cancha_id: { type: integer }
+        cancha: { type: string }
+        fecha: { type: string, format: date }
+        hora_inicio: { type: integer }
+        hora_fin: { type: integer }
+        motivo: { type: string }

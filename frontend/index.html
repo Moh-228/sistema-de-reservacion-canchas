@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CanchaYa · Reserva tu cancha</title>
+  <meta name="description" content="Consulta disponibilidad y reserva canchas de fútbol 7 y básquetbol en bloques de 1 hora." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23127a4a'/><circle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2.5'/><path d='M16 4v24' stroke='white' stroke-width='2.5'/></svg>" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="js/config.js"></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#/disponibilidad" class="brand" aria-label="CanchaYa inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M16 4v24" stroke="#fff" stroke-width="2.4"/></svg>
+        </span>
+        <span class="brand-name">Cancha<span>Ya</span></span>
+      </a>
+      <nav class="nav" id="nav" aria-label="Principal"></nav>
+      <div class="session" id="session"></div>
+    </div>
+  </header>
+
+  <main id="view" class="container" tabindex="-1"></main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>CanchaYa · Proyecto Integrador de Sistemas Distribuidos · ESCOM IPN</span>
+      <span class="instance" id="instance" title="Réplica de la API que atendió la última petición">
+        <span class="dot"></span><span id="instance-text">conectando…</span>
+      </span>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>
