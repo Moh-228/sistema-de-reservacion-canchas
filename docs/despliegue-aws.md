@@ -35,19 +35,19 @@ Usuarios ─HTTPS─► CloudFront ─┬─ /*      ─► S3 (frontend/)
 - [x] KMS → Create key, simétrica, alias `canchaya`. Anota el Key ID.
 - [x] SQS: crea `canchaya-notificaciones-dlq` y después `canchaya-notificaciones` (Standard) con esa DLQ y 3 reintentos. Anota la URL.
 - [x] RDS → Subnet groups: `canchaya-datos` con las 2 subredes de datos.
-- [ ] RDS → Create database → PostgreSQL 16:
+- [x] RDS → Create database → PostgreSQL 16:
   - Multi-AZ DB **instance**, `db.t4g.micro`, 20 GB gp3.
   - Identificador `canchaya-db`, usuario maestro `canchaya`, contraseña **Self managed** (larga y aleatoria).
   - VPC `canchaya`, subnet group `canchaya-datos`, **Public access: No**, grupo `sg-rds`.
   - Additional configuration: **Initial database name `canchaya`**, cifrado con la llave `canchaya`, respaldos 1 día (el plan Free rechaza 7).
-- [ ] Cuando esté disponible: Actions → **Create read replica** (`canchaya-replica`, mismo `sg-rds`). Anota los dos endpoints.
+- [x] Cuando esté disponible: Actions → **Create read replica** (`canchaya-replica`, mismo `sg-rds`). Anota los dos endpoints.
 - [ ] 📸 Multi-AZ, cifrado y réplica.
 
 ## Etapa 3 · Secretos, parámetros y logs (F5)
 - [x] Secrets Manager → Other type of secret, cifrado con `canchaya`:
   - `canchaya/db` con las claves `username` = `canchaya` y `password` = la de RDS.
   - `canchaya/jwt` con la clave `JWT_SECRET` = una cadena aleatoria de 48 caracteres o más.
-- [ ] Systems Manager → Parameter Store (tipo String). **Los 6 deben existir**:
+- [x] Systems Manager → Parameter Store (tipo String). **Los 6 deben existir**:
 
 | Nombre | Valor |
 |---|---|
@@ -61,8 +61,8 @@ Usuarios ─HTTPS─► CloudFront ─┬─ /*      ─► S3 (frontend/)
 - [x] CloudWatch → Log groups → Create: `/canchaya/api`.
 
 ## Etapa 4 · Rol e imagen (F5, F6)
-- [ ] IAM → Policies → Create → JSON: pega `infra/iam/rol-ec2-api.json` cambiando `ACCOUNT_ID` y `KMS_KEY_ID`. Nombre `canchaya-api`.
-- [ ] IAM → Roles → Create, para EC2: adjunta `canchaya-api` y `AmazonSSMManagedInstanceCore`. Nombre `canchaya-ec2`.
+- [x] IAM → Policies → Create → JSON: pega `infra/iam/rol-ec2-api.json` cambiando `ACCOUNT_ID` y `KMS_KEY_ID`. Nombre `canchaya-api`.
+- [x] IAM → Roles → Create, para EC2: adjunta `canchaya-api` y `AmazonSSMManagedInstanceCore`. Nombre `canchaya-ec2`.
 - [ ] En tu computadora, con los cambios ya en commit:
 ```powershell
 git archive --format=zip -o api.zip HEAD api
@@ -82,18 +82,18 @@ docker push $REG/canchaya-api:latest
 > Las etapas 3 a 8 también se pueden hacer de una vez con [`infra/aws/desplegar.sh`](../infra/aws/desplegar.sh) desde CloudShell (después de crear endpoints y balanceador).
 
 - [x] VPC → Endpoints → crea 8 de tipo **Interface**, con `sg-endpoints`, DNS privado y **una sola** subred de la API (cuesta la mitad): `secretsmanager`, `ssm`, `ssmmessages`, `ec2messages`, `sqs`, `ecr.api`, `ecr.dkr`, `logs`.
-- [ ] Comprueba que el endpoint gateway de S3 esté asociado a las tablas de rutas de las subredes de la API.
+- [x] Comprueba que el endpoint gateway de S3 esté asociado a las tablas de rutas de las subredes de la API.
 - [x] EC2 → Target Groups: tipo Instances, HTTP **3000**, health check `/ready`, intervalo 10 s, umbral 2, *deregistration delay* 20 s. No registres instancias.
 - [x] EC2 → Load Balancers → Application, internet-facing, 2 subredes públicas, `sg-alb`, listener HTTP 80 → el target group.
 
 No tienen dominio propio, así que HTTPS lo pone CloudFront y el tramo CloudFront → ALB va en HTTP. Decláralo como limitación.
 
 ## Etapa 6 · Auto Scaling (F4)
-- [ ] EC2 → Launch Templates: Amazon Linux 2023 (x86), `t3.micro`, sin key pair, `sg-api`, perfil `canchaya-ec2`.
+- [x] EC2 → Launch Templates: Amazon Linux 2023 (x86), `t3.micro`, sin key pair, `sg-api`, perfil `canchaya-ec2`.
   - Advanced: Metadata version **V2 only**, **hop limit 2**.
   - User data: pega `infra/ec2/user-data.sh` cambiando `ACCOUNT_ID`.
-- [ ] Auto Scaling Groups → Create: esa plantilla, las 2 subredes de la API, el target group, **health check ELB** (gracia 180 s), deseado 2, mínimo 2, máximo 4, política de seguimiento CPU promedio **50 %**.
-- [ ] Espera a que el target group muestre **2 healthy**.
+- [x] Auto Scaling Groups → Create: esa plantilla, las 2 subredes de la API, el target group, **health check ELB** (gracia 180 s), deseado 2, mínimo 2, máximo 4, política de seguimiento CPU promedio **50 %**.
+- [x] Espera a que el target group muestre **2 healthy**.
 
 Si no llegan a healthy: EC2 → instancia → Connect → Session Manager, y revisa:
 ```bash
@@ -103,22 +103,22 @@ sudo docker ps -a
 y el log group `/canchaya/api`.
 
 ## Etapa 7 · Frontend y HTTPS
-- [ ] S3 → Create bucket (privado). Sube **el contenido** de `frontend/`, conservando las carpetas `css/` y `js/`.
-- [ ] CloudFront → Create distribution: origen el bucket con **OAC** (copia al bucket la política que te ofrece), *default root object* `index.html`, redirigir HTTP a HTTPS.
-- [ ] Origins → Create: el DNS del ALB, protocolo **HTTP only**.
-- [ ] Behaviors → Create: `/api/*` → origen ALB, todos los métodos, cache policy **CachingDisabled**, origin request policy **AllViewer**.
-- [ ] Cambia `/canchaya/cors_origins` por `https://TU_ID.cloudfront.net` y haz *Instance refresh* en el ASG.
-- [ ] Abre `https://TU_ID.cloudfront.net` y `/api/docs`.
+- [x] S3 → Create bucket (privado). Sube **el contenido** de `frontend/`, conservando las carpetas `css/` y `js/`.
+- [x] CloudFront → Create distribution: origen el bucket con **OAC** (copia al bucket la política que te ofrece), *default root object* `index.html`, redirigir HTTP a HTTPS.
+- [x] Origins → Create: el DNS del ALB, protocolo **HTTP only**.
+- [x] Behaviors → Create: `/api/*` → origen ALB, todos los métodos, cache policy **CachingDisabled**, origin request policy **AllViewer**.
+- [x] Cambia `/canchaya/cors_origins` por `https://TU_ID.cloudfront.net` y haz *Instance refresh* en el ASG.
+- [x] Abre `https://TU_ID.cloudfront.net` y `/api/docs`.
 - [ ] Crea el administrador (Session Manager en una instancia):
 ```bash
 sudo docker exec -it canchaya-api node src/scripts/crear-usuario.js admin@tu-correo.com 'UnaClaveLarga123' admin
 ```
 
 ## Etapa 8 · Correos
-- [ ] SES → Identities: verifica el correo remitente y, mientras la cuenta esté en sandbox, también cada correo que vaya a recibir.
-- [ ] IAM: rol para Lambda con `infra/iam/rol-lambda-notificaciones.json` (cambia `ACCOUNT_ID` y el remitente).
-- [ ] Lambda → Create, **Node.js 22**, ese rol; pega `lambda/notificaciones/index.mjs`, variable `SES_FROM`, timeout 30 s.
-- [ ] Add trigger → SQS `canchaya-notificaciones`, batch 10, **Report batch item failures**.
+- [x] SES → Identities: verifica el correo remitente y, mientras la cuenta esté en sandbox, también cada correo que vaya a recibir.
+- [x] IAM: rol para Lambda con `infra/iam/rol-lambda-notificaciones.json` (cambia `ACCOUNT_ID` y el remitente).
+- [x] Lambda → Create, **Node.js 22**, ese rol; pega `lambda/notificaciones/index.mjs`, variable `SES_FROM`, timeout 30 s.
+- [x] Add trigger → SQS `canchaya-notificaciones`, batch 10, **Report batch item failures**.
 - [ ] Haz una reserva y confirma que llega el correo (revisa spam).
 
 ## Etapa 9 · Evidencia

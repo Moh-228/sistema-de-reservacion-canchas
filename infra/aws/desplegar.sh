@@ -147,9 +147,14 @@ if [ "$EXISTE" = 0 ]; then
 else
   aws autoscaling start-instance-refresh --auto-scaling-group-name canchaya-asg >/dev/null || true
 fi
-aws autoscaling put-scaling-policy --auto-scaling-group-name canchaya-asg --policy-name cpu-50 \
-  --policy-type TargetTrackingScaling --target-tracking-configuration \
-  '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50.0}' >/dev/null
+# La primera vez, el rol de servicio de Auto Scaling tarda unos segundos en estar listo
+for i in 1 2 3 4 5 6; do
+  aws autoscaling put-scaling-policy --auto-scaling-group-name canchaya-asg --policy-name cpu-50 \
+    --policy-type TargetTrackingScaling --target-tracking-configuration \
+    '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50.0}' >/dev/null && break
+  [ $i = 6 ] && exit 1
+  sleep 20
+done
 echo ok
 
 paso "6/8 Remitente de correo en SES"

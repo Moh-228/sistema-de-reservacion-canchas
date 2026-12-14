@@ -1,0 +1,9 @@
+▶ 200 usuarios concurrentes durante 120s contra https://dmfvdrlefhylr.cloudfront.net
+t=30s  87 req/s  p95=4019ms  estados={"200":2607}  instancias=1
+t=60s  85 req/s  p95=3024ms  estados={"200":5170}  instancias=1
+t=90s  127 req/s  p95=2323ms  estados={"200":8971}  instancias=2
+t=120s  167 req/s  p95=2600ms  estados={"200":13992}  instancias=2
+
+Total de peticiones: 14188
+Respuestas por código: { '200': 14188 }
+Peticiones por instancia: { 'i-01725edab0a395ca7': 10669, 'i-072f6776457defb34': 3519 }

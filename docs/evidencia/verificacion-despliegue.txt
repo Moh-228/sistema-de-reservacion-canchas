@@ -1,0 +1,9 @@
+Verificación del despliegue 2026-12-14 14:22:37
+Sitio: https://dmfvdrlefhylr.cloudfront.net
+web: 200  docs: 200  canchas: 200
+HTTP redirige: 301
+ALB directo desde Internet (debe fallar): 000 curl_exit=28
+Reserva sin token: 401
+      1 
+      4 {"servicio":"canchaya-api","version":"1.0.0","instancia":"i-0b78c0a53cbd38f06","zona":"us-east-1a","replica_lectura":true}
+      5 {"servicio":"canchaya-api","version":"1.0.0","instancia":"i-0c7b5da94de1feb3c","zona":"us-east-1b","replica_lectura":true}
