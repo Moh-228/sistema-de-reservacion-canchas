@@ -20,7 +20,8 @@ COPY package.json openapi.yaml ./
 COPY src ./src
 
 # Hardening: sin shell de root, archivos de solo lectura para el proceso
-RUN chown -R root:root /app && chmod -R a-w /app
+# La carpeta certs necesita permiso de entrada: ADD --chmod puede crearla sin él
+RUN chown -R root:root /app && chmod -R a-w /app && chmod 555 /app/certs
 USER node
 
 EXPOSE 3000

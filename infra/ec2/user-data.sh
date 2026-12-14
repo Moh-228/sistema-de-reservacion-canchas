@@ -6,6 +6,10 @@
 set -euo pipefail
 
 REGION=us-east-1
+# Límites por IP. Para la prueba de carga súbelos (100000 y 2000), crea una nueva versión
+# de la Launch Template y haz "Instance refresh" en el ASG; después regrésalos.
+RATE_LIMIT_PER_MIN=600
+AUTH_RATE_LIMIT=50
 ACCOUNT_ID=ACCOUNT_ID
 IMAGE="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/canchaya-api:latest"
 
@@ -42,6 +46,9 @@ docker run -d --name canchaya-api --restart always \
   -e DB_SECRET_ARN="$(param /canchaya/db_secret_arn)" \
   -e JWT_SECRET_ARN="$(param /canchaya/jwt_secret_arn)" \
   -e DB_SSL=true \
+  -e TRUST_PROXY=2 \
+  -e RATE_LIMIT_PER_MIN="$RATE_LIMIT_PER_MIN" \
+  -e AUTH_RATE_LIMIT="$AUTH_RATE_LIMIT" \
   -e SQS_QUEUE_URL="$(param /canchaya/sqs_queue_url)" \
   -e CORS_ORIGINS="$(param /canchaya/cors_origins)" \
   "$IMAGE"

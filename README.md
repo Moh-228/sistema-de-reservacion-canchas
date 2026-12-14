@@ -19,6 +19,7 @@ api/                    API REST (Node.js 20 + Express + PostgreSQL)
   Dockerfile            Imagen de producción (no-root, solo lectura, CA de RDS)
 frontend/               SPA estática (HTML/CSS/JS sin dependencias) → S3 + CloudFront
 lambda/notificaciones/  Lambda SQS → SES (correo de confirmación/cancelación)
+local/                  Ejecución local sin Docker (preparar BD, balanceador + réplicas)
 loadtest/               k6 (carga y SLOs) + prueba de concurrencia (cero dobles reservas)
 infra/                  nginx local (simula ALB), políticas IAM de mínimo privilegio, user-data EC2
 docs/                   Guía de despliegue en AWS y evidencia de seguridad
@@ -27,27 +28,42 @@ docker-compose.yml      Entorno local: nginx → 3 réplicas de la API → Postg
 
 ## Ejecutar en local
 
-### Opción A · Docker (reproduce la arquitectura: balanceador + 3 réplicas)
+### Opción A · Sin Docker, con PostgreSQL instalado (Windows)
+
+Requiere Node.js 20.12+ y PostgreSQL 14+ con el servicio iniciado.
+
+Instala las dependencias (una sola vez):
+
+```powershell
+cd api; npm install; cd ..
+```
+
+Crea la base de datos y el archivo `.env.local` (una sola vez; pide la contraseña del usuario `postgres`, que no se guarda):
+
+```powershell
+node local/preparar-bd.js
+```
+
+Arranca el balanceador y 3 réplicas de la API (`node local/iniciar.js 5` para usar 5):
+
+```powershell
+node local/iniciar.js
+```
+
+- App: http://localhost:8080 — Documentación de la API: http://localhost:8080/api/docs
+- `local/iniciar.js` hace de ALB: reparte en round-robin, revisa `/ready` y reemplaza las réplicas caídas (como el Auto Scaling Group). El pie de página muestra qué réplica respondió.
+- **Demo de failover:** cierra un proceso `node` de una réplica desde el Administrador de tareas (o con `Stop-Process`); el servicio sigue respondiendo y la réplica vuelve sola en unos segundos.
+- **Demo de consistencia** (en otra terminal): `node loadtest/concurrencia.mjs http://localhost:8080`
+
+### Opción B · Docker (en una máquina compatible)
 
 ```powershell
 docker compose up --build
 ```
 
-- App: http://localhost:8080 — Documentación de la API: http://localhost:8080/api/docs
-- Escalar réplicas: `docker compose up --build --scale api=5`
-- El pie de página de la app muestra qué réplica atendió cada petición (cambia al recargar).
+Abre http://localhost:8080. Para más réplicas: `docker compose up --build --scale api=5`.
 
-### Opción B · Node sin Docker (requiere un PostgreSQL 14+)
-
-```powershell
-cd api
-npm install
-$env:DATABASE_URL="postgres://usuario:clave@localhost:5432/canchaya"; $env:SEED_DEMO="true"; $env:SERVE_FRONTEND="true"; npm start
-```
-
-Abrir http://localhost:3000.
-
-**Cuentas demo** (solo con `SEED_DEMO=true`): `jugador@canchaya.mx / Jugador123!`, `recepcion@canchaya.mx / Recepcion123!`, `admin@canchaya.mx / Admin123!`. En AWS no actives `SEED_DEMO`; crea al administrador con `npm run crear-usuario -- <email> <clave> admin`.
+**Cuentas demo** (solo con `SEED_DEMO=true`, ya activado en ambas opciones): `jugador@canchaya.mx / Jugador123!`, `recepcion@canchaya.mx / Recepcion123!`, `admin@canchaya.mx / Admin123!`. En AWS no actives `SEED_DEMO`; crea al administrador con `npm run crear-usuario -- <email> <clave> admin`.
 
 ## Cómo cubre cada fase
 

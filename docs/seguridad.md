@@ -20,22 +20,23 @@ Checklist para el checkpoint. Cada punto dice **dónde está implementado** y **
 
 ```
 VPC 10.0.0.0/16 (us-east-1a, us-east-1b)
-├─ Subredes públicas   10.0.1.0/24, 10.0.2.0/24  → solo el ALB
-├─ Subredes privadas   10.0.11.0/24, 10.0.12.0/24 → EC2 de la API (Auto Scaling Group)
-└─ Subredes de datos   10.0.21.0/24, 10.0.22.0/24 → RDS (primaria, standby y réplica), sin ruta a Internet
+├─ Subredes públicas   10.0.0.0/20,   10.0.16.0/20  → solo el ALB
+├─ Subredes privadas   10.0.128.0/20, 10.0.144.0/20 → EC2 de la API (Auto Scaling Group)
+└─ Subredes de datos   10.0.160.0/20, 10.0.176.0/20 → RDS (primaria, standby y réplica), sin ruta a Internet
 ```
 
 | Grupo de seguridad | Entrada permitida | Origen |
 |---|---|---|
-| `sg-alb` | 443 (y 80 → redirección a 443) | `0.0.0.0/0` (o solo los rangos de CloudFront) |
+| `sg-alb` | 80 (el HTTPS lo pone CloudFront) | **solo** los rangos de CloudFront (lista de prefijos) |
 | `sg-api` | 3000 | **solo** `sg-alb` |
 | `sg-rds` | 5432 | **solo** `sg-api` |
+| `sg-endpoints` | 443 | **solo** `sg-api` |
 
 - Las instancias de la API no tienen IP pública; salen a AWS por **VPC endpoints** (Secrets Manager, SSM, SQS, ECR, CloudWatch Logs, S3 gateway) en lugar de un NAT Gateway, que es más barato.
 - RDS: `Publicly accessible = No`.
 - En local, `docker-compose.yml` reproduce esto: la red `datos` es `internal` y solo la API la ve.
 
-**Evidencia:** captura de las reglas de los 3 SG y un intento fallido de conectarse a RDS desde Internet o al puerto 3000 de una instancia sin pasar por el ALB.
+**Evidencia:** captura de las reglas de los 4 SG y un intento fallido de conectarse a RDS desde Internet o al puerto 3000 de una instancia sin pasar por el ALB.
 
 ## 3. Cifrado
 
@@ -52,7 +53,7 @@ VPC 10.0.0.0/16 (us-east-1a, us-east-1b)
 
 ## 4. Secretos administrados
 
-- Credenciales de la BD: **secreto administrado por RDS** en Secrets Manager (con rotación automática). La API recibe solo el ARN (`DB_SECRET_ARN`) y lee usuario y clave al arrancar ([api/src/secrets.js](../api/src/secrets.js)).
+- Credenciales de la BD: secreto `canchaya/db` en Secrets Manager (se crea a mano: RDS no permite réplicas de lectura con la contraseña administrada por él). La API recibe solo el ARN (`DB_SECRET_ARN`) y lee usuario y clave al arrancar ([api/src/secrets.js](../api/src/secrets.js)).
 - Secreto JWT: `canchaya/jwt` en Secrets Manager (`JWT_SECRET_ARN`).
 - Configuración no sensible (URLs, orígenes CORS): Parameter Store, bajo `/canchaya/*`.
 - En producción la API **se niega a arrancar** sin un secreto JWT.
@@ -66,7 +67,7 @@ VPC 10.0.0.0/16 (us-east-1a, us-east-1b)
 - Logs a CloudWatch con el driver `awslogs`.
 
 **Host EC2**
-- Amazon Linux 2023 con parches de seguridad al arrancar, IMDSv2 obligatorio (*hop limit* 1), sin SSH (Session Manager), sin login de root ni por contraseña.
+- Amazon Linux 2023 con parches de seguridad al arrancar, IMDSv2 obligatorio (*hop limit* 2, para que el contenedor obtenga las credenciales del rol), sin SSH (Session Manager), sin login de root ni por contraseña.
 
 **Aplicación** ([api/src/app.js](../api/src/app.js))
 - Cabeceras de seguridad con `helmet` (CSP, X-Frame-Options, nosniff, HSTS).
